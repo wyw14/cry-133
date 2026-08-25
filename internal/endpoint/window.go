@@ -33,6 +33,10 @@ func (window *Window) Observe(sample sensor.Sample) (bool, error) {
 	if window.reached {
 		return true, nil
 	}
+	// A gap beyond MaxGap carries no evidence that the signal stayed below threshold, so the dwell run restarts.
+	if !window.last.IsZero() && sample.ObservedAt.Sub(window.last) > window.MaxGap {
+		window.start = time.Time{}
+	}
 	window.last = sample.ObservedAt
 	if sample.Value > window.Threshold {
 		window.start = time.Time{}
