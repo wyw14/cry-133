@@ -28,8 +28,12 @@ func (runner *CycleRunner) Start(cycle *lot.Cycle, chamberID string, pulses []Pu
 		return errors.New("lot cycle is required")
 	}
 	return cycle.StartChild(func(ctx context.Context) {
-		workerContext := context.Background()
-		err := runner.worker.Run(workerContext, chamberID, pulses)
+		// Run on the cycle context so that aborting or terminating the cycle
+		// propagates cancellation to the pulse worker. The worker's ctx.Done
+		// branch stops RF immediately, and only afterwards does the closure
+		// shut down the gas line, so both subtasks exit synchronously and in
+		// a safe order (RF de-energised before gas is cut).
+		err := runner.worker.Run(ctx, chamberID, pulses)
 		if err != nil && context.Cause(ctx) == nil {
 			runner.mu.Lock()
 			runner.errors[chamberID] = err
