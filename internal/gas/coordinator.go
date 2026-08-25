@@ -47,9 +47,10 @@ func (coordinator *Coordinator) Switch(chamberID, nextLine string, flow float64)
 	if current == nextLine {
 		return errors.New("next gas line must differ from active line")
 	}
-	if err := coordinator.manifold.Open(nextLine, flow); err != nil {
-		return fmt.Errorf("open next gas: %w", err)
-	}
+	// Isolate and purge the prior gas line before admitting the next gas.
+	// Opening the next branch while the old one still holds residual causes
+	// both chemistries to mix in the chamber and the mass-spec log records
+	// a forbidden mixed peak during the main-to-over-etch handoff.
 	if err := coordinator.manifold.Close(current); err != nil {
 		return fmt.Errorf("close prior gas: %w", err)
 	}
@@ -64,6 +65,9 @@ func (coordinator *Coordinator) Switch(chamberID, nextLine string, flow float64)
 	}
 	if err := coordinator.manifold.Close(current); err != nil {
 		return fmt.Errorf("close purged gas: %w", err)
+	}
+	if err := coordinator.manifold.Open(nextLine, flow); err != nil {
+		return fmt.Errorf("open next gas: %w", err)
 	}
 	coordinator.active[chamberID] = nextLine
 	return nil
