@@ -48,26 +48,25 @@ func NewPool(clock model.Clock, limit int) (*Pool, error) {
 
 func (pool *Pool) Acquire(chamberID string, operationID model.Identity, capacity int) (Lease, error) {
 	pool.mu.Lock()
+	defer pool.mu.Unlock()
 	if chamberID == "" || operationID.Empty() || capacity <= 0 {
-		pool.mu.Unlock()
 		return Lease{}, errors.New("abatement acquisition is incomplete")
 	}
 	if current, ok := pool.leases[chamberID]; ok {
-		pool.mu.Unlock()
 		if current.OperationID == operationID && current.Capacity == capacity {
 			return current, nil
 		}
 		return Lease{}, fmt.Errorf("chamber %s already holds lease %s", chamberID, current.ID)
 	}
-	available := pool.used+capacity <= pool.limit
-	remaining := pool.limit - pool.used
-	pool.mu.Unlock()
-	if !available {
+	// The capacity check and the lease commit must run under one critical
+	// section. Releasing the lock between them let concurrent chambers each
+	// observe headroom that the others were about to consume, so the sum of
+	// active leases could exceed the abatement limit and every chamber still
+	// believed its lease was granted before igniting plasma.
+	if pool.used+capacity > pool.limit {
+		remaining := pool.limit - pool.used
 		return Lease{}, fmt.Errorf("abatement capacity %d exceeds available %d", capacity, remaining)
 	}
-	time.Sleep(20 * time.Millisecond)
-	pool.mu.Lock()
-	defer pool.mu.Unlock()
 	pool.fence++
 	lease := Lease{
 		ID:          model.NewIdentity("abatement-lease"),
