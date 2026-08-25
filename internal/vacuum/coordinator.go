@@ -32,9 +32,9 @@ func (coordinator *Coordinator) Begin(process model.ProcessState, target, tolera
 }
 
 func (coordinator *Coordinator) Retry(chamberID string) (Command, error) {
-	command, ok := coordinator.controller.Active(chamberID)
-	if !ok {
-		return Command{}, fmt.Errorf("chamber %s has no vacuum command", chamberID)
+	command, err := coordinator.controller.Retry(chamberID)
+	if err != nil {
+		return Command{}, err
 	}
 	if _, err := coordinator.chambers.BindPressureCommand(chamberID, command.Epoch); err != nil {
 		return Command{}, fmt.Errorf("bind pressure retry: %w", err)
