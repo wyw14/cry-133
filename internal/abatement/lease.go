@@ -85,6 +85,12 @@ func (pool *Pool) Release(lease Lease) error {
 	if !ok {
 		return nil
 	}
+	if current.ID != lease.ID {
+		// The chamber now holds a newer abatement lease than the one being
+		// released. A retired lot must not revoke the current chamber's valid
+		// occupancy, so leave the active lease and the used capacity untouched.
+		return nil
+	}
 	delete(pool.leases, lease.ChamberID)
 	pool.used -= current.Capacity
 	return nil
